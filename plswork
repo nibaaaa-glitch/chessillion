@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chessillion — Rarity Chess Trivia</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-dark: #090d16;
+      --light-sq: #3b4863;
+      --dark-sq: #1e273b;
+      --highlight-from: rgba(250, 204, 21, 0.34);
+      --highlight-to: rgba(52, 211, 153, 0.42);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-dark);
+      color: #f8fafc;
+    }
+
+    .font-mono-chess {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Full-screen background board layer */
+    #board-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #11192d 0%, #070a12 75%);
+    }
+
+    #board-wrapper {
+      position: relative;
+      width: min(88vh, 94vw, 760px);
+      height: min(88vh, 94vw, 760px);
+      border-radius: 18px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      opacity: 0.34;
+      filter: saturate(0.85) blur(0.4px);
+      transition: opacity 0.45s ease, filter 0.45s ease, transform 0.45s ease;
+    }
+
+    #board-wrapper.showcase {
+      opacity: 0.52;
+      filter: saturate(1.05) blur(0px);
+    }
+
+    #chess-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      overflow: hidden;
+    }
+
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .sq.light {
+      background-color: var(--light-sq);
+    }
+
+    .sq.dark {
+      background-color: var(--dark-sq);
+    }
+
+    .sq.last-from {
+      box-shadow: inset 0 0 0 999px var(--highlight-from);
+    }
+
+    .sq.last-to {
+      box-shadow: inset 0 0 0 999px var(--highlight-to);
+    }
+
+    .piece-glyph {
+      font-size: clamp(1.65rem, 5.2vw, 3.6rem);
+      line-height: 1;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      text-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+    }
+
+    .piece-white {
+      color: #f8fafc;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+    }
+
+    .piece-black {
+      color: #0f172a;
+      -webkit-text-stroke: 1px rgba(248, 250, 252, 0.55);
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+    }
+
+    .piece-pop {
+      animation: piecePop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes piecePop {
+      0% { transform: scale(0.72); }
+      65% { transform: scale(1.14); }
+      100% { transform: scale(1); }
+    }
+
+    /* Evaluation bar on left of board */
+    #eval-bar-wrap {
+      position: fixed;
+      left: max(12px, 2vw);
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 15;
+      width: 14px;
+      height: min(56vh, 380px);
+      border-radius: 999px;
+      overflow: hidden;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    }
+
+    #eval-white-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 50%;
+      background: linear-gradient(to top, #e2e8f0, #ffffff);
+      transition: height 0.45s ease;
+    }
+
+    /* Glassmorphic UI cards */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+    }
+
+    .glass-pill {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #facc15 0%, #eab308 55%, #ca8a04 100%);
+      color: #090d16;
+      box-shadow: 0 10px 28px rgba(234, 179, 8, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+
+    .btn-gold:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+      box-shadow: 0 14px 34px rgba(234, 179, 8, 0.48);
+    }
+
+    .btn-gold:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    /* Timer urgency shake animations */
+    @keyframes gentleShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      20% { transform: translate3d(-2px, 1px, 0); }
+      40% { transform: translate3d(2px, -1px, 0); }
+      60% { transform: translate3d(-2px, -1px, 0); }
+      80% { transform: translate3d(2px, 1px, 0); }
+    }
+
+    @keyframes urgentShake {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      15% { transform: translate3d(-4px, 2px, 0) rotate(-0.35deg); }
+      30% { transform: translate3d(4px, -2px, 0) rotate(0.35deg); }
+      45% { transform: translate3d(-4px, -1px, 0) rotate(-0.25deg); }
+      60% { transform: translate3d(4px, 2px, 0) rotate(0.25deg); }
+      75% { transform: translate3d(-3px, 1px, 0) rotate(-0.15deg); }
+      90% { transform: translate3d(3px, -1px, 0) rotate(0.15deg); }
+    }
+
+    .shake-under-10 {
+      animation: gentleShake 0.48s infinite;
+      border-color: rgba(251, 191, 36, 0.55) !important;
+    }
+
+    .shake-under-5 {
+      animation: urgentShake 0.26s infinite;
+      border-color: rgba(248, 113, 113, 0.8) !important;
+    }
+
+    /* Particle canvas */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400 selection:text-slate-950">
+  <!-- Full-screen living 2800+ Elo background chessboard -->
+  <div id="board-layer" aria-hidden="true">
+    <div id="board-wrapper">
+      <div id="chess-grid"></div>
+    </div>
+  </div>
+
+  <!-- Live Stockfish-style evaluation bar -->
+  <div id="eval-bar-wrap" title="Live Engine Evaluation" aria-hidden="true">
+    <div id="eval-white-fill"></div>
+  </div>
+
+  <!-- Celebration / Rarity particle canvas -->
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header class="relative z-20 w-full px-3 sm:px-6 pt-3 sm:pt-4 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <button id="btn-home" type="button" class="glass-pill rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-extrabold tracking-tight text-white hover:border-amber-400/50 transition flex items-center gap-2">
+        <span class="text-amber-400">♛</span>
+        <span>CHESSILLION</span>
+      </button>
+      <span id="daily-badge" class="hidden sm:inline-flex glass-pill rounded-full px-3 py-1 text-xs font-mono-chess text-amber-300">
+        Daily
+      </span>
+      <span id="gm-ticker" class="hidden lg:inline-flex glass-pill rounded-full px-3 py-1 text-xs font-mono-chess text-slate-300 truncate max-w-xs">
+        2800+ GM Feed
+      </span>
+    </div>
+
+    <!-- Right Controls: Played Today / Round / Score / Sound -->
+    <div class="flex items-center gap-2">
+      <div id="active-players-pill" title="Players who completed today's daily round on this device" class="glass-pill rounded-full px-3 py-1.5 text-xs font-mono-chess flex items-center gap-1.5 text-slate-300">
+        <span id="active-players-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="active-players-count" class="font-bold text-white">0</span>
+        <span class="hidden sm:inline text-slate-400">played today</span>
+      </div>
+
+      <div id="hud-stats" class="hidden items-center gap-2">
+        <div class="glass-pill rounded-full px-3 py-1.5 text-xs font-mono-chess text-slate-200">
+          <span class="text-slate-400">Q</span> <span id="hud-round" class="font-bold text-white">1/7</span>
+        </div>
+        <div class="glass-pill rounded-full px-3 py-1.5 text-xs font-mono-chess text-amber-300">
+          <span id="hud-score" class="font-bold">0</span> <span class="text-amber-200/70">pts</span>
+        </div>
+      </div>
+
+      <button id="btn-sound" type="button" aria-label="Toggle Sound" class="glass-pill rounded-full w-9 h-9 flex items-center justify-center text-sm hover:border-amber-400/50 transition">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Center Stage -->
+  <main class="relative z-20 min-h-[calc(100vh-72px)] w-full px-3 sm:px-6 py-4 flex items-center justify-center">
+    <!-- 1. TITLE SCREEN -->
+    <section id="screen-title" class="glass-panel w-full max-w-xl rounded-3xl p-6 sm:p-8 text-center">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-mono-chess uppercase tracking-wider mb-4">
+        <span>7 Questions • 1 Daily Run</span>
+      </div>
+
+      <h1 class="text-4xl sm:text-5xl font-black tracking-tight text-white mb-2">
+        CHESS<span class="text-amber-400">ILLION</span>
+      </h1>
+      <p class="text-slate-300 text-sm sm:text-base max-w-md mx-auto mb-6 leading-relaxed">
+        Answer obscure chess trivia against a 25s chess clock while a <span class="text-white font-semibold">2800+ Elo</span> grandmaster match plays out behind you.
+      </p>
+
+      <!-- Rarity Legend -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-6 text-left">
+        <div class="rounded-2xl bg-slate-900/80 border border-rose-500/30 p-2.5">
+          <div class="text-xs font-extrabold text-rose-400">Blunder ??</div>
+          <div class="text-[11px] font-mono-chess text-slate-400 mt-0.5">+10 pts</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-emerald-500/30 p-2.5">
+          <div class="text-xs font-extrabold text-emerald-400">Book</div>
+          <div class="text-[11px] font-mono-chess text-slate-400 mt-0.5">+30 pts</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-sky-500/30 p-2.5">
+          <div class="text-xs font-extrabold text-sky-400">Great !</div>
+          <div class="text-[11px] font-mono-chess text-slate-400 mt-0.5">+60 pts</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-lime-400/30 p-2.5">
+          <div class="text-xs font-extrabold text-lime-300">Best ★</div>
+          <div class="text-[11px] font-mono-chess text-slate-400 mt-0.5">+85 pts</div>
+        </div>
+        <div class="col-span-2 sm:col-span-1 rounded-2xl bg-slate-900/80 border border-cyan-300/45 p-2.5">
+          <div class="text-xs font-extrabold text-cyan-300">Brilliant !!</div>
+          <div class="text-[11px] font-mono-chess text-slate-400 mt-0.5">+100 pts</div>
+        </div>
+      </div>
+
+      <button id="btn-play" type="button" class="btn-gold w-full py-3.5 px-6 rounded-2xl text-base sm:text-lg font-extrabold tracking-tight">
+        Play Today's Daily 7
+      </button>
+
+      <p id="daily-played-note" class="hidden mt-3 text-xs text-amber-300/90 font-mono-chess">
+        You already completed today's Daily 7. Come back tomorrow for a fresh set!
+      </p>
+    </section>
+
+    <!-- 2. ACTIVE GAME SCREEN -->
+    <section id="screen-game" class="hidden w-full max-w-xl">
+      <div id="question-card" class="glass-panel rounded-3xl p-5 sm:p-7 transition-colors duration-200">
+        <!-- Timer Header -->
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <span id="q-category" class="text-xs font-mono-chess uppercase tracking-wider text-amber-300 bg-amber-400/10 border border-amber-400/25 px-2.5 py-1 rounded-full">
+            Category
+          </span>
+          <div class="flex items-center gap-2 font-mono-chess text-sm">
+            <span class="text-slate-400 text-xs">CLOCK</span>
+            <span id="timer-readout" class="font-bold text-white tabular-nums">25.0s</span>
+          </div>
+        </div>
+
+        <!-- Timer Bar -->
+        <div class="w-full h-2 rounded-full bg-slate-800/90 overflow-hidden mb-5">
+          <div id="timer-bar" class="h-full w-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-500 transition-[width] duration-100 ease-linear"></div>
+        </div>
+
+        <!-- Prompt -->
+        <h2 id="q-prompt" class="text-xl sm:text-2xl font-extrabold text-white leading-snug mb-2">
+          Question prompt goes here
+        </h2>
+        <p id="q-hint" class="text-xs sm:text-sm text-slate-400 mb-5">
+          Type any valid answer—rarer picks score way higher. Only 1 answer is Brilliant !!
+        </p>
+
+        <!-- Input Form -->
+        <form id="answer-form" class="space-y-3" autocomplete="off">
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <input
+              id="answer-input"
+              type="text"
+              placeholder="Type your chess answer..."
+              class="flex-1 rounded-2xl bg-slate-950/80 border border-white/15 px-4 py-3 text-base text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
+            />
+            <button
+              id="btn-submit"
+              type="submit"
+              class="btn-gold rounded-2xl px-6 py-3 text-sm sm:text-base font-extrabold shrink-0"
+            >
+              Submit
+            </button>
+          </div>
+          <p id="retry-feedback" class="hidden text-xs font-mono-chess text-rose-300">
+            Not a recognized answer for this prompt — keep guessing while the clock runs!
+          </p>
+        </form>
+
+        <!-- "Did you mean...?" Spelling Suggestion Banner -->
+        <div id="typo-banner" class="hidden mt-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/40 p-3.5 text-sm">
+          <p class="text-amber-200 mb-2.5">
+            Close spelling! Did you mean <span id="typo-suggestion" class="font-extrabold text-white underline decoration-amber-400"></span>?
+          </p>
+          <div class="flex items-center gap-2">
+            <button id="btn-typo-yes" type="button" class="btn-gold rounded-xl px-4 py-1.5 text-xs font-extrabold">
+              Yes, submit
+            </button>
+            <button id="btn-typo-no" type="button" class="glass-pill rounded-xl px-4 py-1.5 text-xs font-semibold text-slate-200 hover:border-white/30">
+              Edit spelling
+            </button>
+          </div>
+        </div>
+
+        <!-- Paused Result Overlay / Card after Answer or Timeout -->
+        <div id="result-box" class="hidden mt-5 rounded-2xl bg-slate-950/85 border border-white/15 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span id="res-rarity-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wide">
+              GREAT !
+            </span>
+            <span id="res-points" class="font-mono-chess text-sm font-bold text-amber-300">
+              +60 pts
+            </span>
+          </div>
+
+          <p id="res-headline" class="text-base sm:text-lg font-bold text-white mb-1"></p>
+          <p id="res-detail" class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-3"></p>
+
+          <!-- Possible Answers Reveal -->
+          <div class="rounded-xl bg-slate-900/90 border border-white/10 p-3 mb-4">
+            <div class="text-[11px] font-mono-chess uppercase tracking-wider text-slate-400 mb-2">
+              Notable Answers & Rarities (1 Brilliant per Q)
+            </div>
+            <div id="res-examples" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <button id="btn-next" type="button" class="btn-gold w-full py-3 rounded-2xl text-sm sm:text-base font-extrabold">
+            Next Question →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. END OF DAILY RUN SCREEN -->
+    <section id="screen-end" class="hidden glass-panel w-full max-w-xl rounded-3xl p-6 sm:p-8 text-center">
+      <div id="end-mode-badge" class="inline-flex items-center px-3 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 text-xs font-mono-chess mb-3">
+        Daily Complete
+      </div>
+
+      <h2 class="text-3xl sm:text-4xl font-black text-white mb-1">
+        <span id="end-score" class="text-amber-400">0</span> <span class="text-xl text-slate-300">pts</span>
+      </h2>
+      <p id="end-elo-title" class="text-sm font-mono-chess text-cyan-300 mb-5">
+        Estimated Performance: 1450 Elo
+      </p>
+
+      <!-- Breakdown Grid -->
+      <div class="grid grid-cols-5 gap-2 mb-6 text-center">
+        <div class="rounded-2xl bg-slate-900/85 border border-rose-500/30 p-2">
+          <div class="text-[11px] font-bold text-rose-400 truncate">Blunder</div>
+          <div id="count-blunder" class="text-lg font-mono-chess font-bold text-white">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/85 border border-emerald-500/30 p-2">
+          <div class="text-[11px] font-bold text-emerald-400 truncate">Book</div>
+          <div id="count-book" class="text-lg font-mono-chess font-bold text-white">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/85 border border-sky-500/30 p-2">
+          <div class="text-[11px] font-bold text-sky-400 truncate">Great</div>
+          <div id="count-great" class="text-lg font-mono-chess font-bold text-white">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/85 border border-lime-400/30 p-2">
+          <div class="text-[11px] font-bold text-lime-300 truncate">Best</div>
+          <div id="count-best" class="text-lg font-mono-chess font-bold text-white">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/85 border border-cyan-300/45 p-2">
+          <div class="text-[11px] font-bold text-cyan-300 truncate">Brilliant</div>
+          <div id="count-brilliant" class="text-lg font-mono-chess font-bold text-white">0</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="btn-share" type="button" class="btn-gold flex-1 py-3 px-5 rounded-2xl text-sm font-extrabold">
+          Copy Daily Result
+        </button>
+        <button id="btn-back-title" type="button" class="glass-pill flex-1 py-3 px-5 rounded-2xl text-sm font-bold text-white hover:border-white/30 transition">
+          Back to Title
+        </button>
+      </div>
+      <p id="share-feedback" class="hidden mt-2.5 text-xs font-mono-chess text-emerald-300">
+        Copied result to clipboard!
+      </p>
+    </section>
+  </main>
+
+  <script>
+    /* =====================================================================
+       1. SOUND ENGINE (Web Audio API - Zero External Audio Files)
+    ===================================================================== */
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration = 0.14, type = 'sine', gainVal = 0.12, delay = 0) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playMoveSound() {
+      playTone(220, 0.06, 'triangle', 0.06, 0);
+    }
+
+    function playClockTick(urgent = false) {
+      playTone(urgent ? 920 : 660, 0.05, 'square', urgent ? 0.06 : 0.035, 0);
+    }
+
+    function playRaritySound(rarity) {
+      switch (rarity) {
+        case 'brilliant':
+          playTone(587.33, 0.16, 'triangle', 0.14, 0);
+          playTone(880, 0.18, 'triangle', 0.14, 0.08);
+          playTone(1174.66, 0.35, 'sine', 0.16, 0.16);
+          break;
+        case 'best':
+          playTone(523.25, 0.14, 'triangle', 0.12, 0);
+          playTone(783.99, 0.24, 'triangle', 0.12, 0.09);
+          break;
+        case 'great':
+          playTone(440, 0.14, 'sine', 0.11, 0);
+          playTone(659.25, 0.2, 'sine', 0.11, 0.08);
+          break;
+        case 'book':
+          playTone(392, 0.14, 'sine', 0.09, 0);
+          playTone(493.88, 0.16, 'sine', 0.09, 0.07);
+          break;
+        default:
+          playTone(190, 0.18, 'sawtooth', 0.09, 0);
+          playTone(145, 0.24, 'sawtooth', 0.09, 0.1);
+          break;
+      }
+    }
+
+    /* =====================================================================
+       2. 2800+ ELO BACKGROUND CHESS MATCHES
+    ===================================================================== */
+    const PIECE_GLYPHS = {
+      wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
+      bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟'
+    };
+
+    const START_BOARD = [
+      ['bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR'],
+      ['bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP'],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null],
+      ['wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP'],
+      ['wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR']
+    ];
+
+    function cloneBoard(b) {
+      return b.map(row => row.slice());
+    }
+
+    function sqToCoords(sq) {
+      const col = sq.charCodeAt(0) - 97;
+      const row = 8 - parseInt(sq[1], 10);
+      return { row, col };
+    }
+
+    function applyMove(board, fromSq, toSq, promo = null) {
+      const next = cloneBoard(board);
+      const f = sqToCoords(fromSq);
+      const t = sqToCoords(toSq);
+      const piece = next[f.row][f.col];
+      next[f.row][f.col] = null;
+
+      if (piece && piece[1] === 'P' && f.col !== t.col && !next[t.row][t.col]) {
+        next[f.row][t.col] = null;
+      }
+
+      if (piece && piece[1] === 'K' && Math.abs(t.col - f.col) === 2) {
+        if (t.col === 6) {
+          next[f.row][5] = next[f.row][7];
+          next[f.row][7] = null;
+        } else if (t.col === 2) {
+          next[f.row][3] = next[f.row][0];
+          next[f.row][0] = null;
+        }
+      }
+
+      next[t.row][t.col] = promo ? piece[0] + promo : piece;
+      return next;
+    }
+
+    const GM_MATCHES = [
+      {
+        title: 'Kasparov vs. Topalov (Wijk aan Zee, 1999)',
+        elo: '2812 vs 2700',
+        moves: [
+          { from: 'e2', to: 'e4', san: '1. e4', evalPct: 52 },
+          { from: 'd7', to: 'd6', san: '1... d6', evalPct: 49 },
+          { from: 'd2', to: 'd4', san: '2. d4', evalPct: 54 },
+          { from: 'g8', to: 'f6', san: '2... Nf6', evalPct: 51 },
+          { from: 'b1', to: 'c3', san: '3. Nc3', evalPct: 53 },
+          { from: 'g7', to: 'g6', san: '3... g6', evalPct: 48 },
+          { from: 'c1', to: 'e3', san: '4. Be3', evalPct: 52 },
+          { from: 'f8', to: 'g7', san: '4... Bg7', evalPct: 50 },
+          { from: 'd1', to: 'd2', san: '5. Qd2', evalPct: 53 },
+          { from: 'c7', to: 'c6', san: '5... c6', evalPct: 49 },
+          { from: 'f2', to: 'f3', san: '6. f3', evalPct: 52 },
+          { from: 'b7', to: 'b5', san: '6... b5', evalPct: 55 },
+          { from: 'g1', to: 'e2', san: '7. Nge2', evalPct: 53 },
+          { from: 'b8', to: 'd7', san: '7... Nbd7', evalPct: 54 },
+          { from: 'e3', to: 'h6', san: '8. Bh6', evalPct: 57 },
+          { from: 'g7', to: 'h6', san: '8... Bxh6', evalPct: 56 },
+          { from: 'd2', to: 'h6', san: '9. Qxh6', evalPct: 59 },
+          { from: 'c8', to: 'b7', san: '9... Bb7', evalPct: 58 },
+          { from: 'a2', to: 'a3', san: '10. a3', evalPct: 57 },
+          { from: 'e7', to: 'e5', san: '10... e5', evalPct: 60 },
+          { from: 'e1', to: 'c1', san: '11. O-O-O', evalPct: 61 },
+          { from: 'd8', to: 'e7', san: '11... Qe7', evalPct: 59 },
+          { from: 'c1', to: 'b1', san: '12. Kb1', evalPct: 60 },
+          { from: 'a7', to: 'a6', san: '12... a6', evalPct: 58 },
+          { from: 'e2', to: 'c1', san: '13. Nc1', evalPct: 61 },
+          { from: 'e5', to: 'd4', san: '13... exd4', evalPct: 63 },
+          { from: 'd1', to: 'd4', san: '14. Rxd4', evalPct: 66 },
+          { from: 'c6', to: 'c5', san: '14... c5', evalPct: 64 },
+          { from: 'd4', to: 'd1', san: '15. Rd1', evalPct: 65 },
+          { from: 'e8', to: 'c8', san: '15... O-O-O', evalPct: 64 }
+        ]
+      },
+      {
+        title: 'Carlsen vs. Anand (World Championship, 2014)',
+        elo: '2870 vs 2792',
+        moves: [
+          { from: 'e2', to: 'e4', san: '1. e4', evalPct: 52 },
+          { from: 'c7', to: 'c5', san: '1... c5', evalPct: 49 },
+          { from: 'g1', to: 'f3', san: '2. Nf3', evalPct: 52 },
+          { from: 'd7', to: 'd6', san: '2... d6', evalPct: 50 },
+          { from: 'd2', to: 'd4', san: '3. d4', evalPct: 53 },
+          { from: 'c5', to: 'd4', san: '3... cxd4', evalPct: 51 },
+          { from: 'f3', to: 'd4', san: '4. Nxd4', evalPct: 52 },
+          { from: 'g8', to: 'f6', san: '4... Nf6', evalPct: 50 },
+          { from: 'b1', to: 'c3', san: '5. Nc3', evalPct: 52 },
+          { from: 'a7', to: 'a6', san: '5... a6', evalPct: 51 },
+          { from: 'c1', to: 'e3', san: '6. Be3', evalPct: 54 },
+          { from: 'e7', to: 'e5', san: '6... e5', evalPct: 52 },
+          { from: 'd4', to: 'b3', san: '7. Nb3', evalPct: 53 },
+          { from: 'c8', to: 'e6', san: '7... Be6', evalPct: 51 },
+          { from: 'f2', to: 'f3', san: '8. f3', evalPct: 53 },
+          { from: 'f8', to: 'e7', san: '8... Be7', evalPct: 52 },
+          { from: 'd1', to: 'd2', san: '9. Qd2', evalPct: 54 },
+          { from: 'e8', to: 'g8', san: '9... O-O', evalPct: 53 },
+          { from: 'e1', to: 'c1', san: '10. O-O-O', evalPct: 55 },
+          { from: 'b8', to: 'd7', san: '10... Nbd7', evalPct: 54 }
+        ]
+      }
+    ];
+
+    const chessGrid = document.getElementById('chess-grid');
+    const boardWrapper = document.getElementById('board-wrapper');
+    const evalWhiteFill = document.getElementById('eval-white-fill');
+    const gmTicker = document.getElementById('gm-ticker');
+
+    let currentBoard = cloneBoard(START_BOARD);
+    let currentMatchIdx = 0;
+    let currentMoveIdx = 0;
+    let lastMoveSquares = { from: null, to: null };
+    let lastChangedSq = null;
+
+    function renderBoard() {
+      if (!chessGrid) return;
+      chessGrid.innerHTML = '';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sqName = String.fromCharCode(97 + c) + (8 - r);
+          const isLight = (r + c) % 2 === 0;
+          const cell = document.createElement('div');
+          cell.className = `sq ${isLight ? 'light' : 'dark'}`;
+          if (sqName === lastMoveSquares.from) cell.classList.add('last-from');
+          if (sqName === lastMoveSquares.to) cell.classList.add('last-to');
+
+          const piece = currentBoard[r][c];
+          if (piece) {
+            const glyph = document.createElement('span');
+            glyph.textContent = PIECE_GLYPHS[piece] || '';
+            glyph.className = `piece-glyph ${piece[0] === 'w' ? 'piece-white' : 'piece-black'}`;
+            if (sqName === lastChangedSq) glyph.classList.add('piece-pop');
+            cell.appendChild(glyph);
+          }
+          chessGrid.appendChild(cell);
+        }
+      }
+    }
+
+    function stepBackgroundMatch() {
+      const match = GM_MATCHES[currentMatchIdx];
+      if (currentMoveIdx >= match.moves.length) {
+        currentMatchIdx = (currentMatchIdx + 1) % GM_MATCHES.length;
+        currentMoveIdx = 0;
+        currentBoard = cloneBoard(START_BOARD);
+        lastMoveSquares = { from: null, to: null };
+        lastChangedSq = null;
+        renderBoard();
+        return;
+      }
+
+      const mv = match.moves[currentMoveIdx];
+      currentBoard = applyMove(currentBoard, mv.from, mv.to, mv.promo || null);
+      lastMoveSquares = { from: mv.from, to: mv.to };
+      lastChangedSq = mv.to;
+      currentMoveIdx += 1;
+
+      if (evalWhiteFill && typeof mv.evalPct === 'number') {
+        evalWhiteFill.style.height = `${Math.max(10, Math.min(90, mv.evalPct))}%`;
+      }
+      if (gmTicker) {
+        gmTicker.textContent = `${match.title.split('(')[0].trim()} • ${mv.san}`;
+      }
+
+      renderBoard();
+      playMoveSound();
+    }
+
+    function initBoard() {
+      renderBoard();
+      const firstMatch = GM_MATCHES[0];
+      if (gmTicker) gmTicker.textContent = `${firstMatch.title.split('(')[0].trim()} (${firstMatch.elo})`;
+      setInterval(stepBackgroundMatch, 2200);
+    }
+
+    /* =====================================================================
+       3. RARITY SYSTEM & QUESTION BANK (1 ULTRA-RARE BRILLIANT PER Q)
+    ===================================================================== */
+    const RARITIES = {
+      blunder: {
+        label: 'Blunder ??',
+        points: 10,
+        badgeClass: 'bg-rose-500/20 text-rose-300 border border-rose-500/40',
+        note: 'Classic blunder—still counts for +10 pts!'
+      },
+      book: {
+        label: 'Book',
+        points: 30,
+        badgeClass: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+        note: 'Solid opening/chess theory.'
+      },
+      great: {
+        label: 'Great !',
+        points: 60,
+        badgeClass: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
+        note: 'Sharp, accurate chess knowledge.'
+      },
+      best: {
+        label: 'Best ★',
+        points: 85,
+        badgeClass: 'bg-lime-400/20 text-lime-300 border border-lime-400/40',
+        note: 'Top engine-level answer!'
+      },
+      brilliant: {
+        label: 'Brilliant !!',
+        points: 100,
+        badgeClass: 'bg-cyan-300/20 text-cyan-200 border border-cyan-300/60',
+        note: '1-in-a-krillion deep cut! Almost nobody gets this.'
+      }
+    };
+
+    const QUESTION_BANK = [
+      {
+        id: 'long-diagonal-sq',
+        category: 'Board Geography',
+        prompt: 'Name ANY square on one of the two main long diagonals (a1–h8 or h1–a8).',
+        hint: 'One corner square is Brilliant !! — almost everyone picks a center square.',
+        answers: {
+          brilliant: ['h1'],
+          best: ['a1', 'a8', 'h8'],
+          great: ['b2', 'g7', 'b7', 'g2'],
+          book: ['c3', 'f6', 'c6', 'f3'],
+          blunder: ['d4', 'e5', 'd5', 'e4', 'e2', 'e7', 'd2', 'd7']
+        }
+      },
+      {
+        id: 'world-champs',
+        category: 'World Champions',
+        prompt: 'Name ANY undisputed or classical FIDE World Chess Champion.',
+        hint: 'Only 1 obscure historical name is Brilliant !!',
+        answers: {
+          brilliant: ['alexander khalifman'],
+          best: ['mikhail botvinnik', 'tigran petrosian', 'boris spassky', 'mikhail tal'],
+          great: ['vasily smyslov', 'max euwe', 'ding liren', 'gukesh dommaraju'],
+          book: ['magnus carlsen', 'garry kasparov', 'bobby fischer', 'anatoly karpov'],
+          blunder: ['hikaru nakamura', 'fabiano caruana', 'ian nepomniachtchi', 'paul morphy']
+        }
+      },
+      {
+        id: 'e4-openings',
+        category: 'Opening Theory',
+        prompt: 'Name ANY chess opening starting with 1. e4.',
+        hint: '1 hyper-obscure 1. e4 line is Brilliant !!',
+        answers: {
+          brilliant: ['clemens gambit'],
+          best: ['scotch game', 'four knights game', 'kings gambit', 'vienna game'],
+          great: ['caro kann', 'french defense', 'petroff defense', 'philidor defense'],
+          book: ['sicilian defense', 'italian game', 'ruy lopez', 'spanish opening'],
+          blunder: ['queens gambit', 'kings indian defense', 'london system', 'english opening']
+        }
+      },
+      {
+        id: 'tactical-motifs',
+        category: 'Tactics & Patterns',
+        prompt: 'Name ANY chess tactical motif or checkmate pattern.',
+        hint: '1 rare named mate/motif is Brilliant !!',
+        answers: {
+          brilliant: ['anastasias mate'],
+          best: ['smothered mate', 'boden mate', 'arabian mate', 'discovered check'],
+          great: ['skewer', 'deflection', 'decoy', 'zwischenzug', 'clearance'],
+          book: ['fork', 'pin', 'back rank mate', 'double check'],
+          blunder: ['en passant', 'castling', 'stalemate', 'fianchetto']
+        }
+      },
+      {
+        id: 'super-gms',
+        category: '2700+ Grandmasters',
+        prompt: 'Name ANY 2700+ Elo grandmaster from the modern era.',
+        hint: '1 deep-cut 2700+ name is Brilliant !!',
+        answers: {
+          brilliant: ['evgeny tomashevsky'],
+          best: ['anand', 'vishy anand', 'wesley so', 'levon aronian', 'alireza firouzja'],
+          great: ['fabiano caruana', 'ian nepomniachtchi', 'ding liren', 'gukesh', 'praggnanandhaa'],
+          book: ['magnus carlsen', 'hikaru nakamura', 'garry kasparov', 'bobby fischer'],
+          blunder: ['gothamchess', 'levy rozman', 'anna cramling', 'daniel naroditsky']
+        }
+      },
+      {
+        id: 'endgame-concepts',
+        category: 'Endgames',
+        prompt: 'Name ANY endgame rule, position, or concept.',
+        hint: '1 ultra-specific endgame term is Brilliant !!',
+        answers: {
+          brilliant: ['saavedra position'],
+          best: ['lucena position', 'philidor position', 'vancura position', 'trebuchet'],
+          great: ['opposition', 'triangulation', 'passed pawn', 'fortress', 'stalemate trap'],
+          book: ['underpromotion', 'promotion', 'rook endgame', 'king and pawn'],
+          blunder: ['scholars mate', 'fools mate', 'bongcloud', 'fried liver']
+        }
+      },
+      {
+        id: 'womens-chess',
+        category: 'Women in Chess',
+        prompt: 'Name ANY Women’s World Champion or top women’s chess icon.',
+        hint: '1 rarely named pioneer/champion is Brilliant !!',
+        answers: {
+          brilliant: ['elisaveta bykova'],
+          best: ['maya chiburdanidze', 'nona gaprindashvili', 'alexandra kosteniuk', 'anna ushenina'],
+          great: ['hou yifan', 'ju wenjun', 'koneru humpy', 'kateryna lagno'],
+          book: ['judit polgar', 'vera menchik', 'anna cramling', 'dina belenkaya'],
+          blunder: ['beth harmon', 'magnus carlsen', 'paul morphy', 'mikhail tal']
+        }
+      },
+      {
+        id: 'd4-openings',
+        category: 'd4 Openings',
+        prompt: 'Name ANY opening or defense often reached after 1. d4.',
+        hint: '1 rare 1. d4 gambit/system is Brilliant !!',
+        answers: {
+          brilliant: ['albin countergambit'],
+          best: ['nimzo indian', 'grunfeld defense', 'dutch defense', 'benoni defense'],
+          great: ['slav defense', 'catalan', 'queens gambit declined', 'queens gambit accepted'],
+          book: ['queens gambit', 'kings indian', 'london system', 'trompowsky'],
+          blunder: ['sicilian defense', 'ruy lopez', 'french defense', 'caro kann']
+        }
+      },
+      {
+        id: 'famous-matches',
+        category: 'Chess History',
+        prompt: 'Name ANY famous chess match, tournament, or immortal game.',
+        hint: '1 obscure historic game title is Brilliant !!',
+        answers: {
+          brilliant: ['byrne vs fischer 1956'],
+          best: ['immortal game', 'evergreen game', 'opera game', 'kasparov deep blue'],
+          great: ['fischer spassky 1972', 'match of the century', 'candidates tournament', 'wijk aan zee'],
+          book: ['world chess championship', 'olympiad', 'tata steel', 'sinquefield cup'],
+          blunder: ['speed chess', 'bullet brawl', 'pogchamps', 'hand and brain']
+        }
+      },
+      {
+        id: 'piece-values',
+        category: 'Piece & Rules Trivia',
+        prompt: 'Name ANY chess piece or special rule.',
+        hint: '1 rarely named rule detail is Brilliant !!',
+        answers: {
+          brilliant: ['fifty move rule'],
+          best: ['threefold repetition', 'en passant'],
+          great: ['castling', 'promotion', 'stalemate'],
+          book: ['knight', 'bishop', 'rook', 'queen'],
+          blunder: ['pawn', 'king', 'check', 'checkmate']
+        }
+      },
+      {
+        id: 'chess-terms',
+        category: 'Chess Vocabulary',
+        prompt: 'Name ANY standard chess term.',
+        hint: '1 deep-cut chess term is Brilliant !!',
+        answers: {
+          brilliant: ['desperado'],
+          best: ['zugzwang', 'fianchetto', 'prophylaxis', 'tempo'],
+          great: ['outpost', 'battery', 'isolated pawn', 'doubled pawns', 'open file'],
+          book: ['capture', 'trade', 'exchange', 'endgame', 'opening'],
+          blunder: ['yeet', 'gg ez', 'afk', 'crit']
+        }
+      },
+      {
+        id: 'famous-gambits',
+        category: 'Gambit Lab',
+        prompt: 'Name ANY gambit in chess.',
+        hint: '1 super-obscure gambit is Brilliant !!',
+        answers: {
+          brilliant: ['englund gambit'],
+          best: ['evans gambit', 'smith morra gambit', 'budapest gambit', 'blackmar diemer gambit'],
+          great: ['danish gambit', 'benko gambit', 'stafford gambit', 'halloween gambit'],
+          book: ['queens gambit', 'kings gambit', 'queens gambit accepted', 'queens gambit declined'],
+          blunder: ['london gambit', 'castling gambit', 'pawn gambit', 'draw gambit']
+        }
+      },
+      {
+        id: 'legendary-players',
+        category: 'All-Time Greats',
+        prompt: 'Name ANY legendary chess player in history.',
+        hint: '1 deep-cut classic master is Brilliant !!',
+        answers: {
+          brilliant: ['akiba rubinstein'],
+          best: ['jose raul capablanca', 'emanuel lasker', 'alekhine', 'mikhail chigorin'],
+          great: ['paul morphy', 'wilhelm steinitz', 'bent larsen', 'viktor korchnoi'],
+          book: ['bobby fischer', 'garry kasparov', 'magnus carlsen', 'mikhail tal'],
+          blunder: ['lebron james', 'tyler1', 'mrbeast', 'elon musk']
+        }
+      },
+      {
+        id: 'time-controls',
+        category: 'Clocks & Formats',
+        prompt: 'Name ANY chess time control or format.',
+        hint: '1 specific classic/niche format name is Brilliant !!',
+        answers: {
+          brilliant: ['armageddon'],
+          best: ['classical', 'rapid', 'blitz', 'bullet'],
+          great: ['hyperbullet', '960', 'chess960', 'fischer random', 'increment'],
+          book: ['correspondence', 'simul', 'simultaneous', 'otb'],
+          blunder: ['sudden death soccer', 'overtime 3v3', 'turbo mode', 'no clock']
+        }
+      }
+    ];
+
+    function normalizeText(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function levenshtein(a, b) {
+      const m = a.length;
+      const n = b.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      return dp[m][n];
+    }
+
+    function getAllAnswersWithRarity(question) {
+      const list = [];
+      ['brilliant', 'best', 'great', 'book', 'blunder'].forEach(r => {
+        (question.answers[r] || []).forEach(ans => {
+          list.push({ answer: ans, rarity: r });
+        });
+      });
+      return list;
+    }
+
+    function evaluateAnswer(question, rawInput) {
+      const norm = normalizeText(rawInput);
+      if (!norm) return null;
+
+      const entries = getAllAnswersWithRarity(question);
+      for (const item of entries) {
+        if (normalizeText(item.answer) === norm) {
+          return { exact: true, rarity: item.rarity, matched: item.answer };
+        }
+      }
+
+      let bestMatch = null;
+      let bestDist = Infinity;
+      for (const item of entries) {
+        const target = normalizeText(item.answer);
+        const dist = levenshtein(norm, target);
+        const maxAllowed = target.length <= 4 ? 1 : target.length <= 8 ? 2 : 3;
+        if (dist > 0 && dist <= maxAllowed && dist < bestDist) {
+          bestDist = dist;
+          bestMatch = item;
+        }
+      }
+
+      if (bestMatch) {
+        return {
+          exact: false,
+          suggestion: bestMatch.answer,
+          rarity: bestMatch.rarity
+        };
+      }
+
+      return null;
+    }
+
+    /* =====================================================================
+       4. DAILY SEEDING & STORAGE HELPERS
+    ===================================================================== */
+    function getTodayKey() {
+      // Allow testing any calendar day via ?date=YYYY-MM-DD in the preview/page URL
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const override = params.get('date');
+        if (override && /^\d{4}-\d{2}-\d{2}$/.test(override.trim())) {
+          return override.trim();
+        }
+      } catch (e) {}
+
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function hashString(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function getDailyQuestions(dateKey) {
+      const seed = hashString(`chessillion-daily-${dateKey}`);
+      const pool = QUESTION_BANK.slice().sort((a, b) => {
+        const ha = hashString(`${seed}-${a.id}`);
+        const hb = hashString(`${seed}-${b.id}`);
+        return ha - hb;
+      });
+      return pool.slice(0, 7);
+    }
+
+    function markDailyPlayed(dateKey) {
+      try {
+        localStorage.setItem('chessillion_last_daily', dateKey);
+        const countKey = `chessillion_played_count_${dateKey}`;
+        const prev = parseInt(localStorage.getItem(countKey) || '0', 10) || 0;
+        const nextCount = prev + 1;
+        localStorage.setItem(countKey, String(nextCount));
+        setDailyPlayedCount(nextCount);
+      } catch (e) {}
+    }
+
+    function getDailyPlayedCount(dateKey) {
+      try {
+        return parseInt(localStorage.getItem(`chessillion_played_count_${dateKey}`) || '0', 10) || 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function hasPlayedDaily(dateKey) {
+      try {
+        return localStorage.getItem('chessillion_last_daily') === dateKey;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    /* =====================================================================
+       5. PARTICLE ENGINE
+    ===================================================================== */
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
+    let particles = [];
+
+    function resizeFxCanvas() {
+      if (!fxCanvas) return;
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeFxCanvas);
+    resizeFxCanvas();
+
+    function spawnRarityBurst(rarity) {
+      if (!fxCanvas || !fxCtx) return;
+      const palette = {
+        brilliant: ['#67e8f9', '#facc15', '#ffffff', '#38bdf8'],
+        best: ['#bef264', '#a3e635', '#facc15'],
+        great: ['#7dd3fc', '#38bdf8', '#e0f2fe'],
+        book: ['#6ee7b7', '#34d399'],
+        blunder: ['#fda4af', '#f43f5e']
+      };
+      const colors = palette[rarity] || ['#f8fafc'];
+      const count = rarity === 'brilliant' ? 65 : rarity === 'best' ? 35 : 18;
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2 + Math.random() * (rarity === 'brilliant' ? 8 : 5);
+        particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.5,
+          size: 3 + Math.random() * 5,
+          color: colors[i % colors.length],
+          alpha: 1,
+          decay: 0.015 + Math.random() * 0.015
+        });
+      }
+    }
+
+    function animateParticles() {
+      if (fxCtx && fxCanvas) {
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.14;
+          p.alpha -= p.decay;
+          if (p.alpha <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          fxCtx.save();
+          fxCtx.globalAlpha = Math.max(0, p.alpha);
+          fxCtx.fillStyle = p.color;
+          fxCtx.beginPath();
+          fxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          fxCtx.fill();
+          fxCtx.restore();
+        }
+      }
+      requestAnimationFrame(animateParticles);
+    }
+    animateParticles();
+
+    /* =====================================================================
+       6. GAMEPLAY STATE, TIMER & PAUSED RESULT FLOW
+    ===================================================================== */
+    const ROUND_SECONDS = 25;
+    let activeQuestions = [];
+    let currentRound = 0;
+    let totalScore = 0;
+    let rarityCounts = { blunder: 0, book: 0, great: 0, best: 0, brilliant: 0 };
+
+    let timeLeft = ROUND_SECONDS;
+    let timerInterval = null;
+    let lastWholeTick = ROUND_SECONDS;
+    let isRoundPaused = false;
+    let pendingTypo = null;
+
+    const screenTitle = document.getElementById('screen-title');
+    const screenGame = document.getElementById('screen-game');
+    const screenEnd = document.getElementById('screen-end');
+    const hudStats = document.getElementById('hud-stats');
+    const hudRound = document.getElementById('hud-round');
+    const hudScore = document.getElementById('hud-score');
+
+    const questionCard = document.getElementById('question-card');
+    const qCategory = document.getElementById('q-category');
+    const qPrompt = document.getElementById('q-prompt');
+    const qHint = document.getElementById('q-hint');
+    const timerReadout = document.getElementById('timer-readout');
+    const timerBar = document.getElementById('timer-bar');
+
+    const answerForm = document.getElementById('answer-form');
+    const answerInput = document.getElementById('answer-input');
+    const btnSubmit = document.getElementById('btn-submit');
+    const retryFeedback = document.getElementById('retry-feedback');
+
+    const typoBanner = document.getElementById('typo-banner');
+    const typoSuggestion = document.getElementById('typo-suggestion');
+    const btnTypoYes = document.getElementById('btn-typo-yes');
+    const btnTypoNo = document.getElementById('btn-typo-no');
+
+    const resultBox = document.getElementById('result-box');
+    const resRarityBadge = document.getElementById('res-rarity-badge');
+    const resPoints = document.getElementById('res-points');
+    const resHeadline = document.getElementById('res-headline');
+    const resDetail = document.getElementById('res-detail');
+    const resExamples = document.getElementById('res-examples');
+    const btnNext = document.getElementById('btn-next');
+
+    function updateUrgencyShake() {
+      if (!questionCard) return;
+      questionCard.classList.remove('shake-under-10', 'shake-under-5');
+      if (isRoundPaused) return;
+      if (timeLeft > 0 && timeLeft < 5) {
+        questionCard.classList.add('shake-under-5');
+      } else if (timeLeft > 0 && timeLeft < 10) {
+        questionCard.classList.add('shake-under-10');
+      }
+    }
+
+    function updateTimerUI() {
+      const clamped = Math.max(0, timeLeft);
+      if (timerReadout) {
+        timerReadout.textContent = `${clamped.toFixed(1)}s`;
+        timerReadout.className = `font-bold tabular-nums ${
+          clamped < 5 ? 'text-rose-400' : clamped < 10 ? 'text-amber-300' : 'text-white'
+        }`;
+      }
+      if (timerBar) {
+        const pct = (clamped / ROUND_SECONDS) * 100;
+        timerBar.style.width = `${pct}%`;
+      }
+      updateUrgencyShake();
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      if (questionCard) {
+        questionCard.classList.remove('shake-under-10', 'shake-under-5');
+      }
+    }
+
+    function startTimer() {
+      stopTimer();
+      timeLeft = ROUND_SECONDS;
+      lastWholeTick = ROUND_SECONDS;
+      updateTimerUI();
+
+      const startStamp = performance.now();
+      timerInterval = setInterval(() => {
+        if (isRoundPaused) return;
+        const elapsed = (performance.now() - startStamp) / 1000;
+        timeLeft = Math.max(0, ROUND_SECONDS - elapsed);
+
+        const whole = Math.ceil(timeLeft);
+        if (whole <= 5 && whole > 0 && whole < lastWholeTick) {
+          lastWholeTick = whole;
+          playClockTick(whole <= 3);
+        }
+
+        updateTimerUI();
+
+        if (timeLeft <= 0) {
+          stopTimer();
+          handleTimeout();
+        }
+      }, 60);
+    }
+
+    function loadRound() {
+      const q = activeQuestions[currentRound];
+      if (!q) {
+        endGame();
+        return;
+      }
+
+      isRoundPaused = false;
+      pendingTypo = null;
+
+      hudRound.textContent = `${currentRound + 1}/${activeQuestions.length}`;
+      hudScore.textContent = totalScore.toLocaleString();
+
+      qCategory.textContent = q.category;
+      qPrompt.textContent = q.prompt;
+      qHint.textContent = q.hint;
+
+      answerInput.value = '';
+      answerInput.disabled = false;
+      btnSubmit.disabled = false;
+      if (retryFeedback) retryFeedback.classList.add('hidden');
+      typoBanner.classList.add('hidden');
+      resultBox.classList.add('hidden');
+      btnNext.textContent = currentRound === activeQuestions.length - 1 ? 'See Daily Results →' : 'Next Question →';
+
+      startTimer();
+      setTimeout(() => answerInput.focus(), 40);
+    }
+
+    function showRoundResult(outcome) {
+      isRoundPaused = true;
+      stopTimer();
+      answerInput.disabled = true;
+      btnSubmit.disabled = true;
+      if (retryFeedback) retryFeedback.classList.add('hidden');
+      typoBanner.classList.add('hidden');
+
+      const q = activeQuestions[currentRound];
+      resultBox.classList.remove('hidden');
+
+      if (!outcome.rarity) {
+        resRarityBadge.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wide bg-slate-800 text-slate-300 border border-white/15';
+        resRarityBadge.textContent = outcome.timedOut ? 'Time Expired' : 'Not on the Board';
+        resPoints.textContent = '+0 pts';
+        resHeadline.textContent = outcome.timedOut ? 'Flag fell before you locked an answer!' : 'No matching answer found for that one.';
+        resDetail.textContent = 'Check out some valid answers below—including the 1-in-a-krillion Brilliant !! pick.';
+        playTone(170, 0.22, 'sawtooth', 0.08, 0);
+      } else {
+        const rInfo = RARITIES[outcome.rarity];
+        totalScore += rInfo.points;
+        rarityCounts[outcome.rarity] = (rarityCounts[outcome.rarity] || 0) + 1;
+        hudScore.textContent = totalScore.toLocaleString();
+
+        resRarityBadge.className = `inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wide ${rInfo.badgeClass}`;
+        resRarityBadge.textContent = rInfo.label;
+        resPoints.textContent = `+${rInfo.points} pts`;
+        resHeadline.textContent = `Matched "${outcome.matched}"`;
+        resDetail.textContent = rInfo.note;
+
+        playRaritySound(outcome.rarity);
+        spawnRarityBurst(outcome.rarity);
+      }
+
+      resExamples.innerHTML = '';
+      const sampleOrder = [
+        { rarity: 'brilliant', label: 'Brilliant !!' },
+        { rarity: 'best', label: 'Best ★' },
+        { rarity: 'great', label: 'Great !' },
+        { rarity: 'book', label: 'Book' },
+        { rarity: 'blunder', label: 'Blunder ??' }
+      ];
+
+      sampleOrder.forEach(group => {
+        const arr = q.answers[group.rarity] || [];
+        if (!arr.length) return;
+        const chosen = arr[0];
+        const chip = document.createElement('span');
+        chip.className = `px-2.5 py-1 rounded-lg text-xs font-mono-chess ${RARITIES[group.rarity].badgeClass}`;
+        chip.textContent = `${chosen} (${group.label})`;
+        resExamples.appendChild(chip);
+      });
+    }
+
+    function handleTimeout() {
+      if (isRoundPaused) return;
+      const q = activeQuestions[currentRound];
+      const leftover = answerInput.value.trim();
+
+      if (leftover) {
+        const evalRes = evaluateAnswer(q, leftover);
+        if (evalRes && evalRes.exact) {
+          showRoundResult({ rarity: evalRes.rarity, matched: evalRes.matched });
+          return;
+        }
+        if (evalRes && !evalRes.exact && evalRes.suggestion) {
+          showRoundResult({ rarity: evalRes.rarity, matched: evalRes.suggestion });
+          return;
+        }
+      }
+
+      showRoundResult({ rarity: null, timedOut: true });
+    }
+
+    function handleAnswerSubmit(e) {
+      e.preventDefault();
+      if (isRoundPaused) return;
+
+      const raw = answerInput.value.trim();
+      if (!raw) return;
+
+      const q = activeQuestions[currentRound];
+      const result = evaluateAnswer(q, raw);
+
+      if (result && result.exact) {
+        if (retryFeedback) retryFeedback.classList.add('hidden');
+        showRoundResult({ rarity: result.rarity, matched: result.matched });
+        return;
+      }
+
+      if (result && !result.exact && result.suggestion) {
+        // Pause clock while asking about close spelling
+        if (retryFeedback) retryFeedback.classList.add('hidden');
+        isRoundPaused = true;
+        updateUrgencyShake();
+        pendingTypo = { suggestion: result.suggestion, rarity: result.rarity };
+        typoSuggestion.textContent = result.suggestion;
+        typoBanner.classList.remove('hidden');
+        return;
+      }
+
+      // Unrecognized guess: stay on the current question and keep the clock running
+      if (retryFeedback) {
+        retryFeedback.textContent = `"${raw}" isn't a match — try another answer before time runs out!`;
+        retryFeedback.classList.remove('hidden');
+      }
+      answerInput.select();
+      answerInput.focus();
+    }
+
+    btnTypoYes.addEventListener('click', () => {
+      if (!pendingTypo) return;
+      const chosen = pendingTypo;
+      pendingTypo = null;
+      typoBanner.classList.add('hidden');
+      showRoundResult({ rarity: chosen.rarity, matched: chosen.suggestion });
+    });
+
+    btnTypoNo.addEventListener('click', () => {
+      pendingTypo = null;
+      typoBanner.classList.add('hidden');
+      isRoundPaused = false;
+      updateUrgencyShake();
+      answerInput.focus();
+    });
+
+    answerForm.addEventListener('submit', handleAnswerSubmit);
+
+    btnNext.addEventListener('click', () => {
+      currentRound += 1;
+      if (currentRound < activeQuestions.length) {
+        loadRound();
+      } else {
+        endGame();
+      }
+    });
+
+    /* =====================================================================
+       7. GAME START, END & SHARE
+    ===================================================================== */
+    function startGame() {
+      const todayKey = getTodayKey();
+      if (hasPlayedDaily(todayKey)) return;
+
+      activeQuestions = getDailyQuestions(todayKey);
+      currentRound = 0;
+      totalScore = 0;
+      rarityCounts = { blunder: 0, book: 0, great: 0, best: 0, brilliant: 0 };
+      boardWrapper.classList.remove('showcase');
+
+      screenTitle.classList.add('hidden');
+      screenEnd.classList.add('hidden');
+      screenGame.classList.remove('hidden');
+      hudStats.classList.remove('hidden');
+      hudStats.classList.add('flex');
+
+      loadRound();
+    }
+
+    function estimateElo(score) {
+      if (score >= 1800) return '2650+ Grandmaster';
+      if (score >= 1200) return '2250 FIDE Master';
+      if (score >= 750) return '1850 Club Player';
+      if (score >= 400) return '1450 Intermediate';
+      return '1050 Rising Tactician';
+    }
+
+    function endGame() {
+      stopTimer();
+      isRoundPaused = true;
+      const todayKey = getTodayKey();
+      markDailyPlayed(todayKey);
+
+      screenGame.classList.add('hidden');
+      screenEnd.classList.remove('hidden');
+      hudStats.classList.add('hidden');
+      hudStats.classList.remove('flex');
+      boardWrapper.classList.add('showcase');
+
+      document.getElementById('end-mode-badge').textContent = `Daily #${todayKey} Complete`;
+      document.getElementById('end-score').textContent = totalScore.toLocaleString();
+      document.getElementById('end-elo-title').textContent = `Estimated Performance: ${estimateElo(totalScore)}`;
+
+      document.getElementById('count-blunder').textContent = rarityCounts.blunder;
+      document.getElementById('count-book').textContent = rarityCounts.book;
+      document.getElementById('count-great').textContent = rarityCounts.great;
+      document.getElementById('count-best').textContent = rarityCounts.best;
+      document.getElementById('count-brilliant').textContent = rarityCounts.brilliant;
+
+      refreshDailyLockUI(todayKey);
+    }
+
+    function refreshDailyLockUI(todayKey) {
+      const playBtn = document.getElementById('btn-play');
+      const note = document.getElementById('daily-played-note');
+      if (!playBtn) return;
+
+      if (hasPlayedDaily(todayKey)) {
+        playBtn.disabled = true;
+        playBtn.textContent = 'Daily Completed ✓';
+        playBtn.classList.remove('btn-gold');
+        playBtn.className = 'w-full py-3.5 px-6 rounded-2xl text-base sm:text-lg font-extrabold glass-pill text-slate-400 cursor-not-allowed';
+        if (note) note.classList.remove('hidden');
+      } else {
+        playBtn.disabled = false;
+        playBtn.textContent = "Play Today's Daily 7";
+        playBtn.className = 'btn-gold w-full py-3.5 px-6 rounded-2xl text-base sm:text-lg font-extrabold tracking-tight';
+        if (note) note.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-play').addEventListener('click', startGame);
+
+    document.getElementById('btn-back-title').addEventListener('click', () => {
+      stopTimer();
+      screenEnd.classList.add('hidden');
+      screenGame.classList.add('hidden');
+      hudStats.classList.add('hidden');
+      hudStats.classList.remove('flex');
+      screenTitle.classList.remove('hidden');
+      boardWrapper.classList.remove('showcase');
+      refreshDailyLockUI(getTodayKey());
+    });
+
+    document.getElementById('btn-home').addEventListener('click', () => {
+      stopTimer();
+      isRoundPaused = true;
+      screenEnd.classList.add('hidden');
+      screenGame.classList.add('hidden');
+      hudStats.classList.add('hidden');
+      hudStats.classList.remove('flex');
+      screenTitle.classList.remove('hidden');
+      boardWrapper.classList.remove('showcase');
+      refreshDailyLockUI(getTodayKey());
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('btn-sound').textContent = soundEnabled ? '🔊' : '🔇';
+      if (soundEnabled) ensureAudio();
+    });
+
+    document.getElementById('btn-share').addEventListener('click', () => {
+      const todayKey = getTodayKey();
+      const summary = [
+        `♛ Chessillion Daily #${todayKey} — ${totalScore} pts`,
+        `💎 Brilliant: ${rarityCounts.brilliant} | ★ Best: ${rarityCounts.best} | ! Great: ${rarityCounts.great} | 📖 Book: ${rarityCounts.book} | ?? Blunder: ${rarityCounts.blunder}`
+      ].join('\n');
+
+      const temp = document.createElement('textarea');
+      temp.value = summary;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        const fb = document.getElementById('share-feedback');
+        fb.classList.remove('hidden');
+        setTimeout(() => fb.classList.add('hidden'), 2500);
+      } catch (e) {}
+      document.body.removeChild(temp);
+    });
+
+    /* =====================================================================
+       8. DAILY PLAYED COUNTER & INITIALIZATION
+    ===================================================================== */
+    let currentDailyPlayedCount = 0;
+
+    function setDailyPlayedCount(count) {
+      currentDailyPlayedCount = Math.max(0, count);
+      const el = document.getElementById('active-players-count');
+      const dot = document.getElementById('active-players-dot');
+      if (el) el.textContent = currentDailyPlayedCount.toLocaleString();
+      if (dot) {
+        dot.className = currentDailyPlayedCount > 0
+          ? 'w-2 h-2 rounded-full bg-emerald-400'
+          : 'w-2 h-2 rounded-full bg-slate-500';
+      }
+    }
+
+    window.addEventListener('load', () => {
+      const todayKey = getTodayKey();
+      document.getElementById('daily-badge').textContent = `Daily #${todayKey}`;
+      setDailyPlayedCount(getDailyPlayedCount(todayKey));
+      refreshDailyLockUI(todayKey);
+      initBoard();
+    });
+  </script>
+</body>
+</html>
